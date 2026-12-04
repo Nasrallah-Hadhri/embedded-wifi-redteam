@@ -30,6 +30,17 @@ firmware, serial protocols, Linux networking, and operator UX.**
 - **Portable and cheap.** The whole attack node fits in a pocket and costs a fraction of
   dedicated pentest hardware.
 
+## Hardware in action
+
+The custom firmware running on a real ESP32 TTGO board, each mode shown live on the
+on-board OLED:
+
+| Reconnaissance | Promiscuous EAPOL hunt | Evil-twin AP |
+|---|---|---|
+| ![Reconnaissance scan](docs/hardware/01-reconnaissance.jpg) | ![Promiscuous EAPOL capture](docs/hardware/02-promiscuous-eapol.jpg) | ![Evil-twin AP broadcasting](docs/hardware/03-evil-twin.jpg) |
+| **Deauth burst** | **Continuous deauth** | **Deep router audit** |
+| ![Deauth burst](docs/hardware/04-deauth-burst.jpg) | ![Continuous deauth](docs/hardware/05-deauth-continuous.jpg) | ![Deep audit](docs/hardware/06-deep-audit.jpg) |
+
 ## Overview
 
 This project approaches WiFi security assessment from several complementary angles, all
