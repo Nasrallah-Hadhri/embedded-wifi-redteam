@@ -1,0 +1,304 @@
+"""
+Report Generator — WiFi Security Audit Dashboard
+=================================================
+Generates professional security audit reports in plain text and HTML.
+Optional PDF export via reportlab (installed separately).
+"""
+
+import os
+import platform
+from datetime import datetime
+from typing import List, Dict, Any
+
+
+# ── HTML template ─────────────────────────────────────────────────────────────
+
+_HTML_TEMPLATE = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WiFi Security Audit Report</title>
+<style>
+  * {{ margin: 0; padding: 0; box-sizing: border-box; }}
+  body {{ background: #060B14; color: #E2F0FF; font-family: 'Consolas', monospace;
+          font-size: 13px; padding: 40px; }}
+  h1 {{ color: #00D4FF; font-size: 24px; border-bottom: 2px solid #1A3A5C;
+        padding-bottom: 12px; margin-bottom: 20px; }}
+  h2 {{ color: #00D4FF; font-size: 16px; margin: 30px 0 10px; }}
+  h3 {{ color: #A855F7; font-size: 13px; margin: 12px 0 6px; }}
+  .meta {{ color: #7BA5CC; margin-bottom: 30px; }}
+  .summary-grid {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px;
+                   margin: 20px 0; }}
+  .summary-card {{ background: #0F2037; border: 1px solid #1A3A5C; border-radius: 8px;
+                   padding: 16px; text-align: center; }}
+  .summary-card .value {{ font-size: 32px; font-weight: bold; }}
+  .summary-card .label {{ color: #7BA5CC; font-size: 11px; margin-top: 4px; }}
+  .score-secure {{ color: #00FF9C; }}
+  .score-risk    {{ color: #FF8C00; }}
+  .score-critical{{ color: #FF3C5A; }}
+  .finding {{ background: #0D1626; border-left: 4px solid #1A3A5C; border-radius: 4px;
+              padding: 14px 16px; margin: 10px 0; }}
+  .finding.CRITICAL {{ border-left-color: #FF0033; }}
+  .finding.HIGH     {{ border-left-color: #FF3C5A; }}
+  .finding.MEDIUM   {{ border-left-color: #FF8C00; }}
+  .finding.LOW      {{ border-left-color: #FFD700; }}
+  .finding.INFO     {{ border-left-color: #00D4FF; }}
+  .badge {{ display: inline-block; padding: 2px 8px; border-radius: 4px;
+            font-size: 10px; font-weight: bold; margin-bottom: 6px; }}
+  .badge.CRITICAL {{ background: #FF003344; color: #FF0033; }}
+  .badge.HIGH     {{ background: #FF3C5A44; color: #FF3C5A; }}
+  .badge.MEDIUM   {{ background: #FF8C0044; color: #FF8C00; }}
+  .badge.LOW      {{ background: #FFD70044; color: #FFD700; }}
+  .badge.INFO     {{ background: #00D4FF44; color: #00D4FF; }}
+  .finding-title {{ font-weight: bold; color: #E2F0FF; margin-bottom: 6px; }}
+  .finding-detail {{ color: #7BA5CC; margin-bottom: 6px; font-size: 12px; }}
+  .finding-rec {{ color: #00FF9C; font-size: 12px; }}
+  .finding-rec::before {{ content: "✓ "; }}
+  table {{ width: 100%; border-collapse: collapse; margin: 12px 0; }}
+  th {{ background: #0F2037; color: #00D4FF; padding: 8px 12px; text-align: left;
+        border-bottom: 1px solid #1A3A5C; font-size: 11px; }}
+  td {{ padding: 7px 12px; border-bottom: 1px solid #0F2037; font-size: 12px; }}
+  tr:nth-child(even) td {{ background: #0D1626; }}
+  .tag-secure   {{ color: #00FF9C; }} .tag-medium {{ color: #FF8C00; }}
+  .tag-high     {{ color: #FF3C5A; }} .tag-critical {{ color: #FF0033; }}
+  .tag-insecure {{ color: #FF3C5A; }} .tag-caution  {{ color: #FF8C00; }}
+  .disclaimer {{ background: #0F2037; border: 1px solid #1A3A5C; border-radius: 8px;
+                 padding: 16px; margin-top: 30px; color: #7BA5CC; font-size: 11px; }}
+  footer {{ margin-top: 40px; color: #3D6080; text-align: center; font-size: 10px; }}
+</style>
+</head>
+<body>
+<h1>🛡️ WiFi Security Audit Report</h1>
+<div class="meta">
+  <strong>Generated:</strong> {timestamp} &nbsp;|&nbsp;
+  <strong>Host:</strong> {hostname} &nbsp;|&nbsp;
+  <strong>Platform:</strong> {platform}
+</div>
+
+<h2>Executive Summary</h2>
+<div class="summary-grid">
+  <div class="summary-card">
+    <div class="value {score_class}">{security_score}</div>
+    <div class="label">SECURITY SCORE / 100</div>
+  </div>
+  <div class="summary-card">
+    <div class="value" style="color:#00D4FF">{network_count}</div>
+    <div class="label">NETWORKS SCANNED</div>
+  </div>
+  <div class="summary-card">
+    <div class="value" style="color:#FF3C5A">{critical_count}</div>
+    <div class="label">CRITICAL FINDINGS</div>
+  </div>
+  <div class="summary-card">
+    <div class="value {score_class}">{overall_rating}</div>
+    <div class="label">OVERALL RATING</div>
+  </div>
+</div>
+
+<h2>Security Findings ({total_findings} Total)</h2>
+{findings_html}
+
+<h2>Scanned Networks</h2>
+<table>
+  <tr>
+    <th>SSID</th><th>BSSID</th><th>Signal</th>
+    <th>Security</th><th>WPS</th><th>Risk</th>
+  </tr>
+  {networks_html}
+</table>
+
+<h2>Recommendations Summary</h2>
+<ol style="color:#7BA5CC; padding-left: 20px; line-height: 1.8;">
+  {recommendations_html}
+</ol>
+
+<div class="disclaimer">
+  <strong>⚠ Disclaimer:</strong> This report was generated by the WiFi Security Audit Dashboard
+  for <em>educational and authorized audit purposes only</em>. All scan data is collected passively
+  using standard OS commands. No offensive tools or packet injection were used. The operator is
+  responsible for ensuring they have authorization to audit all listed networks.
+</div>
+
+<footer>WiFi Security Audit Dashboard — Educational Use Only — {year}</footer>
+</body>
+</html>
+"""
+
+
+# ── Text report ───────────────────────────────────────────────────────────────
+
+def generate_text_report(audit_result: Dict[str, Any], networks: List[Dict]) -> str:
+    """Generate a plain-text formatted audit report."""
+    lines = []
+    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    sep = "=" * 70
+    thin = "-" * 70
+
+    lines.append(sep)
+    lines.append("  WiFi SECURITY AUDIT REPORT")
+    lines.append(f"  Generated: {ts}")
+    lines.append(f"  Host: {platform.node()} | OS: {platform.system()} {platform.release()}")
+    lines.append(sep)
+    lines.append("")
+
+    # Summary
+    lines.append("EXECUTIVE SUMMARY")
+    lines.append(thin)
+    lines.append(f"  Security Score  : {audit_result['security_score']}/100")
+    lines.append(f"  Overall Rating  : {audit_result['overall_rating']}")
+    lines.append(f"  Networks Scanned: {audit_result['network_count']}")
+    counts = audit_result["counts"]
+    lines.append(f"  Critical Findings: {counts.get('CRITICAL', 0)}")
+    lines.append(f"  High Findings   : {counts.get('HIGH', 0)}")
+    lines.append(f"  Medium Findings : {counts.get('MEDIUM', 0)}")
+    lines.append(f"  Low Findings    : {counts.get('LOW', 0)}")
+    lines.append(f"  Info Findings   : {counts.get('INFO', 0)}")
+    lines.append("")
+
+    # Findings
+    findings = audit_result.get("findings", [])
+    lines.append(f"SECURITY FINDINGS ({len(findings)} Total)")
+    lines.append(thin)
+    for i, f in enumerate(findings, 1):
+        lines.append(f"\n[{f['risk']}] {i}. {f['title']}")
+        lines.append(f"  Affected : {f.get('affected', 'N/A')}")
+        lines.append(f"  Detail   : {f['detail']}")
+        lines.append(f"  Fix      : {f['recommendation']}")
+    lines.append("")
+
+    # Networks table
+    lines.append("SCANNED NETWORKS")
+    lines.append(thin)
+    header = f"{'SSID':<22} {'BSSID':<20} {'Sig':>5} {'Security':<10} {'WPS':<5} {'Risk':<10}"
+    lines.append(header)
+    lines.append(thin)
+    for n in networks:
+        wps = "YES" if n.get("wps") else "no"
+        sig = f"{n.get('signal', '?')}%"
+        row = (f"{str(n.get('ssid','?'))[:21]:<22} "
+               f"{str(n.get('bssid','?'))[:19]:<20} "
+               f"{sig:>5} "
+               f"{str(n.get('security','?'))[:9]:<10} "
+               f"{wps:<5} "
+               f"{str(n.get('risk','?')).upper():<10}")
+        lines.append(row)
+    lines.append("")
+
+    # Recommendations
+    lines.append("RECOMMENDATIONS")
+    lines.append(thin)
+    recs = list({f["recommendation"] for f in findings})  # deduplicate
+    for i, rec in enumerate(recs, 1):
+        lines.append(f"  {i}. {rec}")
+    lines.append("")
+
+    lines.append(sep)
+    lines.append("  DISCLAIMER: This report is for educational/authorized audit use only.")
+    lines.append("  No offensive tools were used. Passive OS commands only.")
+    lines.append(sep)
+
+    return "\n".join(lines)
+
+
+# ── HTML report ───────────────────────────────────────────────────────────────
+
+def generate_html_report(audit_result: Dict[str, Any], networks: List[Dict]) -> str:
+    """Generate a full HTML audit report."""
+    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    score = audit_result["security_score"]
+    if score >= 80:
+        score_class = "score-secure"
+    elif score >= 50:
+        score_class = "score-risk"
+    else:
+        score_class = "score-critical"
+
+    counts = audit_result["counts"]
+
+    # Findings HTML
+    findings_parts = []
+    for f in audit_result.get("findings", []):
+        risk = f["risk"]
+        findings_parts.append(f"""
+<div class="finding {risk}">
+  <div><span class="badge {risk}">{risk}</span></div>
+  <div class="finding-title">{f['title']}</div>
+  <div class="finding-detail">{f['detail']}</div>
+  <div class="finding-rec">{f['recommendation']}</div>
+</div>""")
+
+    if not findings_parts:
+        findings_parts.append('<p style="color:#00FF9C">✓ No significant findings. Environment looks clean.</p>')
+
+    # Networks HTML
+    network_rows = []
+    risk_classes = {"low": "tag-secure", "medium": "tag-medium",
+                    "high": "tag-high", "critical": "tag-critical"}
+    for n in networks:
+        rc = risk_classes.get(n.get("risk", ""), "")
+        wps_html = '<span style="color:#FF3C5A">YES ⚠</span>' if n.get("wps") else "No"
+        sig = f"{n.get('signal', '?')}%"
+        network_rows.append(f"""
+<tr>
+  <td>{n.get('ssid','?')}</td>
+  <td style="color:#7BA5CC">{n.get('bssid','?')}</td>
+  <td>{sig}</td>
+  <td>{n.get('security','?')}</td>
+  <td>{wps_html}</td>
+  <td class="{rc}">{n.get('risk','?').upper()}</td>
+</tr>""")
+
+    # Recommendations (deduplicated)
+    recs = list({f["recommendation"] for f in audit_result.get("findings", [])})
+    rec_html = "\n".join(f"<li>{r}</li>" for r in recs) if recs else "<li>None — environment is clean.</li>"
+
+    html = _HTML_TEMPLATE.format(
+        timestamp=ts,
+        hostname=platform.node(),
+        platform=f"{platform.system()} {platform.release()}",
+        security_score=score,
+        score_class=score_class,
+        network_count=audit_result["network_count"],
+        critical_count=counts.get("CRITICAL", 0),
+        overall_rating=audit_result["overall_rating"],
+        total_findings=len(audit_result.get("findings", [])),
+        findings_html="\n".join(findings_parts),
+        networks_html="\n".join(network_rows),
+        recommendations_html=rec_html,
+        year=datetime.now().year,
+    )
+    return html
+
+
+# ── Save helpers ──────────────────────────────────────────────────────────────
+
+def save_text_report(audit_result: Dict, networks: List[Dict], path: str) -> str:
+    """Save a text report to disk. Returns the path."""
+    content = generate_text_report(audit_result, networks)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(content)
+    return path
+
+
+def save_html_report(audit_result: Dict, networks: List[Dict], path: str) -> str:
+    """Save an HTML report to disk. Returns the path."""
+    content = generate_html_report(audit_result, networks)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(content)
+    return path
+
+
+def get_default_save_dir() -> str:
+    """Return a sensible default directory for reports."""
+    home = os.path.expanduser("~")
+    reports_dir = os.path.join(home, "wifi_audit_reports")
+    os.makedirs(reports_dir, exist_ok=True)
+    return reports_dir
+
+
+def get_timestamped_filename(ext: str) -> str:
+    """Return a timestamped filename like 'audit_20260423_171200.txt'."""
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    return f"wifi_audit_{ts}.{ext}"
