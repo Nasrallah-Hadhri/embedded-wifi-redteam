@@ -1,11 +1,34 @@
-# WiFi Security Audit Platform (ESP32 TTGO + Kali)
+# Embedded WiFi Red-Team Platform (ESP32 TTGO + Kali)
 
-> A full WiFi security auditing platform that pairs custom **ESP32 (TTGO)** firmware
-> with Python desktop tooling on Kali Linux. It turns a cheap ESP32 TTGO board into a
-> portable 802.11 node for monitor-mode capture, PMKID/EAPOL hunting, rogue/evil-twin
-> APs and deauthentication testing, drives the Kali `aircrack-ng` suite for handshake
-> capture and WPA cracking, audits routers for open ports and known CVEs, and includes
-> a PyQt5 analyst dashboard for passive auditing, reporting and training.
+> **An end-to-end offensive-security platform that fuses embedded systems engineering
+> with WiFi penetration testing.** Custom bare-metal **ESP32 (TTGO)** firmware turns a
+> $10 microcontroller into a portable 802.11 attack-and-audit node — monitor-mode
+> capture, PMKID/EAPOL hunting, rogue/evil-twin APs, deauthentication — driven from a
+> suite of Kali Linux control dashboards that also wrap `aircrack-ng`, audit routers for
+> open ports and known CVEs, and present the results through a PyQt5 analyst console.
+
+This is not a wrapper around existing tools. It is a hardware-to-dashboard system built
+from the firmware up: I wrote the ESP-IDF C firmware that manipulates 802.11 frames
+directly on the radio, the USB-serial command protocol that drives it, the OLED status
+UI on the board, and the Python tooling on the Kali side that orchestrates captures,
+enriches them with a CVE database, and exports professional audit reports. It spans the
+full stack a real wireless security product touches — **RF / 802.11, bare-metal
+firmware, serial protocols, Linux networking, and operator UX.**
+
+## Why this project matters
+
+- **Embedded + offensive security in one system.** Most WiFi auditing relies on an
+  expensive monitor-mode USB adapter. Here, custom firmware makes a commodity ESP32
+  TTGO do the job — demonstrating both low-level radio/firmware engineering and applied
+  penetration-testing skill in a single build.
+- **Written at the frame level.** The firmware builds and parses raw 802.11 management
+  frames (beacons, deauthentication, EAPOL handshakes, PMKID) rather than calling a
+  high-level library, which is where the real learning — and the real capability — is.
+- **A complete operator workflow.** Reconnaissance → capture → router/CVE audit →
+  PDF/HTML reporting, with four front-ends from a one-file serial console up to a full
+  dashboard, so the same engine serves quick tests and full engagements.
+- **Portable and cheap.** The whole attack node fits in a pocket and costs a fraction of
+  dedicated pentest hardware.
 
 ## Overview
 
